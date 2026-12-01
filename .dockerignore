@@ -1,0 +1,11 @@
+.venv
+.env
+.git
+db.sqlite3
+media
+staticfiles
+static/dist
+frontend/node_modules
+__pycache__
+*.pyc
+.claude

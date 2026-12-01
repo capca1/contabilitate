@@ -1,0 +1,39 @@
+{% extends "admin/change_form.html" %}
+{% block form_top %}
+<div style="margin:0 0 14px;padding:10px;border:1px solid var(--hairline-color,#ccc);border-radius:6px">
+  <strong>Preia din ANAF / VIES:</strong>
+  <input id="cauta-cif" placeholder="CUI (ex. 18595092) sau cod TVA UE (ex. DE123456789)" style="width:320px">
+  <button type="button" id="cauta-btn" class="button">Preia date</button>
+  <span id="cauta-stare" style="margin-left:8px"></span>
+</div>
+<script>
+(function () {
+  var inp = document.getElementById('cauta-cif'), btn = document.getElementById('cauta-btn'),
+      st = document.getElementById('cauta-stare');
+  function set(name, val) {
+    var el = document.getElementById('id_' + name);
+    if (el && val !== undefined && val !== '') el.value = val;
+  }
+  function run() {
+    var cif = inp.value.trim() || (document.getElementById('id_cif') || {}).value || '';
+    if (!cif) { st.textContent = 'Introdu CUI-ul.'; return; }
+    st.textContent = 'Se caută…';
+    fetch('{% url "client_cauta" %}?cif=' + encodeURIComponent(cif), {credentials: 'same-origin'})
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok || !j.gasit) { st.textContent = j.eroare || 'Negăsit.'; return; }
+        var d = j.date;
+        ['denumire', 'cif', 'reg_com', 'adresa', 'oras', 'judet', 'tara'].forEach(function (k) { set(k, d[k]); });
+        set('tip', 'juridica');
+        document.getElementById('id_platitor_tva').checked = !!d.platitor_tva;
+        st.textContent = 'Completat din registre' + (d.inactiv ? ' — ATENȚIE: contribuabil INACTIV' : '') +
+          (d.ro_efactura === false ? ' (nu e înrolat în RO e-Factura)' : '') + '. Verifică datele.';
+      })
+      .catch(function () { st.textContent = 'Serviciul nu răspunde.'; });
+  }
+  btn.addEventListener('click', run);
+  inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+})();
+</script>
+{{ block.super }}
+{% endblock %}

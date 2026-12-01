@@ -1,0 +1,10 @@
+.venv/
+.env
+db.sqlite3
+media/
+__pycache__/
+*.pyc
+frontend/node_modules/
+static/dist/
+staticfiles/
+*.tsbuildinfo

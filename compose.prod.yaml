@@ -1,0 +1,30 @@
+# Producție pe Synology. Rulează pe rețeaua EXISTENTĂ `pkpdjangotool_default`, sub aliasul
+# `conta_web`, ca tunelul Cloudflare partajat să-l ajungă la http://conta_web:8000
+# (hostname public: conta.gordian-eg.ro). Secretele vin din .env de pe NAS (NU în Git).
+networks:
+  shared:
+    external: true
+    name: pkpdjangotool_default
+
+services:
+  conta:
+    image: ${IMAGE}
+    env_file: .env
+    environment:
+      - DJANGO_DEBUG=0
+      - DJANGO_DB_PATH=/data/db.sqlite3
+      - DJANGO_MEDIA_ROOT=/data/media
+      - DOSAR_SCHEDULER=1          # job zilnic: sincronizare ANAF + trimitere automată dosare
+    extra_hosts:
+      # serverul MailPlus de pe NAS; numele din certificatul TLS (DDNS Synology), rezolvat intern
+      - "capcaunu.i234.me:192.168.68.22"
+    expose:
+      - "8000"
+    restart: always
+    networks:
+      shared:
+        aliases:
+          - conta_web
+    volumes:
+      # baza SQLite + XML/ZIP-urile e-Factura (arhiva legală) — persistente
+      - /volume1/docker/contabilitate/data:/data
