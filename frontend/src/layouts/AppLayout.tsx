@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link, router, usePage } from "@inertiajs/react"
 import {
   Archive,
+  BookOpen,
   Building2,
+  Calculator,
   Check,
+  ChevronRight,
   ChevronsUpDown,
-  Download,
-  FileCheck,
   FilePlus2,
   FileText,
   FolderOpen,
@@ -16,14 +17,21 @@ import {
   LogOut,
   Moon,
   Plus,
+  Receipt,
+  Repeat,
+  Scale,
   Search,
   Settings,
   Sun,
   Users,
-  Wallet,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import {
   CommandDialog,
   CommandEmpty,
@@ -47,7 +55,6 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
-  SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
@@ -55,6 +62,9 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
@@ -64,44 +74,81 @@ import { FlashToasts } from "@/components/FlashToasts"
 import { useTheme } from "@/hooks/use-theme"
 import type { SharedPageProps } from "@/types/inertia"
 
-interface NavItem {
+interface SubNavItem {
   id: string
   label: string
   href: string
-  icon: React.ComponentType<{ className?: string }>
   count?: number
   soon?: boolean
   live?: boolean
   external?: boolean
-  active: boolean
 }
 
-function getActiveId(url: string): string {
+interface NavSection {
+  id: string
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  items: SubNavItem[]
+}
+
+const STORAGE_KEY = "sidebar_open_sections"
+const DEFAULT_OPEN = ["vanzari", "achizitii", "trezorerie"]
+
+function getActiveSubId(url: string): string {
   const path = url.split("?")[0]
   if (path === "/") return "panou"
+  if (path === "/facturi/noua/") return "factura_noua"
   if (path.startsWith("/facturi")) return "facturi"
   if (path.startsWith("/clienti")) return "clienti"
-  if (path.startsWith("/anaf/documente")) return "primite"
-  if (path.startsWith("/anaf")) return "anaf"
-  if (path.startsWith("/dosar/documente")) return "externe"
-  if (path.startsWith("/dosar/arhiva")) return "arhiva"
-  if (path.startsWith("/dosar")) return "dosar"
-  if (path.startsWith("/banca")) return "extrase"
+  if (path.startsWith("/anaf/documente")) return "anaf_doc"
+  if (path.startsWith("/anaf")) return "anaf_conn"
+  if (path.startsWith("/dosar/documente")) return "dosar_ext"
+  if (path.startsWith("/dosar/recurente")) return "dosar_rec"
+  if (path.startsWith("/dosar/arhiva")) return "dosar_arh"
+  if (path.startsWith("/dosar")) return "dosar_lunar"
+  if (path.startsWith("/banca/tranzactii")) return "banca_tr"
+  if (path.startsWith("/banca/extrase-pdf")) return "banca_pdf"
+  if (path.startsWith("/banca/importuri") || path.startsWith("/banca/import/")) return "banca_imp"
+  if (path.startsWith("/banca/reguli")) return "banca_reg"
+  if (path.startsWith("/banca")) return "banca_acasa"
   if (path.startsWith("/persoane")) return "persoane"
   return ""
 }
 
-const SECTION_TITLES: Record<string, string> = {
+const SUB_TITLES: Record<string, string> = {
   panou: "Panou",
   facturi: "Facturi emise",
+  factura_noua: "Factură nouă",
   clienti: "Clienți",
-  primite: "Documente ANAF",
-  externe: "Documente externe",
-  dosar: "Dosar contabil",
-  arhiva: "Arhivă dosare",
-  extrase: "Extrase bancare",
+  anaf_doc: "Documente ANAF",
+  anaf_conn: "Conectare ANAF",
+  dosar_ext: "Documente externe",
+  dosar_rec: "Documente recurente",
+  dosar_arh: "Arhivă dosare",
+  dosar_lunar: "Dosar contabil",
+  banca_tr: "Tranzacții bancare",
+  banca_pdf: "Extrase PDF",
+  banca_imp: "Istoric importuri",
+  banca_reg: "Reguli clasificare",
+  banca_acasa: "Conturi & Import extrase",
   persoane: "Decontări persoane",
-  anaf: "Conectare ANAF",
+}
+
+function loadOpenSections(): Record<string, boolean> {
+  const initial: Record<string, boolean> = {}
+  for (const id of DEFAULT_OPEN) initial[id] = true
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === "object") {
+        return { ...initial, ...parsed }
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return initial
 }
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
@@ -109,7 +156,126 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const { auth, firma, firmePermise, navCounts } = props
   const { theme, toggleTheme } = useTheme()
   const [cmdOpen, setCmdOpen] = useState(false)
-  const activeId = getActiveId(url)
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(loadOpenSections)
+
+  const activeSubId = getActiveSubId(url)
+
+  const sections: NavSection[] = useMemo(
+    () => [
+      {
+        id: "vanzari",
+        label: "Vânzări",
+        icon: Receipt,
+        items: [
+          {
+            id: "facturi",
+            label: "Facturi emise",
+            href: "/facturi/",
+            count: navCounts?.de_trimis || undefined,
+          },
+          { id: "factura_noua", label: "Factură nouă", href: "/facturi/noua/" },
+          { id: "clienti", label: "Clienți", href: "/clienti/" },
+          { id: "contracte", label: "Contracte", href: "#", soon: true },
+        ],
+      },
+      {
+        id: "achizitii",
+        label: "Documente & Dosar",
+        icon: FolderOpen,
+        items: [
+          {
+            id: "anaf_doc",
+            label: "Documente ANAF",
+            href: "/anaf/documente/",
+            count: navCounts?.noi || undefined,
+          },
+          {
+            id: "dosar_ext",
+            label: "Documente externe",
+            href: "/dosar/documente/",
+            count: navCounts?.fara_plata || undefined,
+          },
+          { id: "dosar_lunar", label: "Dosar contabil", href: "/dosar/" },
+          { id: "dosar_rec", label: "Documente recurente", href: "/dosar/recurente/" },
+          { id: "dosar_arh", label: "Arhivă dosare", href: "/dosar/arhiva/" },
+        ],
+      },
+      {
+        id: "trezorerie",
+        label: "Trezorerie",
+        icon: Landmark,
+        items: [
+          {
+            id: "banca_acasa",
+            label: "Conturi & Import",
+            href: "/banca/",
+            count: navCounts?.nepotrivite || undefined,
+          },
+          { id: "banca_tr", label: "Tranzacții bancare", href: "/banca/tranzactii/" },
+          { id: "banca_pdf", label: "Extrase PDF", href: "/banca/extrase-pdf/" },
+          { id: "banca_imp", label: "Istoric importuri", href: "/banca/importuri/" },
+          { id: "banca_reg", label: "Reguli clasificare", href: "/banca/reguli/" },
+          { id: "persoane", label: "Decontări persoane", href: "/persoane/" },
+          { id: "plati", label: "Plăți și scadențe", href: "#", soon: true },
+        ],
+      },
+      {
+        id: "contabilitate",
+        label: "Contabilitate",
+        icon: BookOpen,
+        items: [
+          { id: "plan_conturi", label: "Plan de conturi", href: "#", soon: true },
+          { id: "solduri_init", label: "Solduri inițiale", href: "#", soon: true },
+          { id: "note_contabile", label: "Note contabile", href: "#", soon: true },
+          { id: "inchidere_luna", label: "Închidere de lună", href: "#", soon: true },
+          { id: "balanta", label: "Balanță de verificare", href: "#", soon: true },
+        ],
+      },
+      {
+        id: "fiscalitate",
+        label: "Fiscalitate",
+        icon: Calculator,
+        items: [
+          { id: "tva_decont", label: "TVA & Decont D300", href: "#", soon: true },
+          { id: "impozit", label: "Impozit micro / profit", href: "#", soon: true },
+          { id: "dividende", label: "Dividende & Salarii", href: "#", soon: true },
+        ],
+      },
+      {
+        id: "sistem",
+        label: "Sistem",
+        icon: Settings,
+        items: [
+          { id: "anaf_conn", label: "Conectare ANAF", href: "/anaf/", live: true },
+          ...(auth.user?.isStaff
+            ? [{ id: "admin", label: "Administrare", href: "/admin/", external: true }]
+            : []),
+        ],
+      },
+    ],
+    [auth.user?.isStaff, navCounts]
+  )
+
+  const activeSectionId = useMemo(() => {
+    for (const s of sections) {
+      if (s.items.some((i) => i.id === activeSubId)) return s.id
+    }
+    return ""
+  }, [sections, activeSubId])
+
+  useEffect(() => {
+    if (!activeSectionId) return
+    setOpenSections((prev) => {
+      if (prev[activeSectionId]) return prev
+      const next = { ...prev, [activeSectionId]: true }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }, [activeSectionId])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -122,136 +288,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
 
-  const groups: { name: string; items: NavItem[] }[] = [
-    {
-      name: "Prezentare",
-      items: [
-        {
-          id: "panou",
-          label: "Panou",
-          href: "/",
-          icon: LayoutDashboard,
-          active: activeId === "panou",
-        },
-      ],
-    },
-    {
-      name: "Facturare",
-      items: [
-        {
-          id: "facturi",
-          label: "Facturi emise",
-          href: "/facturi/",
-          icon: FileText,
-          count: navCounts?.de_trimis || undefined,
-          active: activeId === "facturi",
-        },
-        {
-          id: "clienti",
-          label: "Clienți",
-          href: "/clienti/",
-          icon: Building2,
-          active: activeId === "clienti",
-        },
-      ],
-    },
-    {
-      name: "Documente",
-      items: [
-        {
-          id: "primite",
-          label: "Documente ANAF",
-          href: "/anaf/documente/",
-          icon: Download,
-          count: navCounts?.noi || undefined,
-          active: activeId === "primite",
-        },
-        {
-          id: "externe",
-          label: "Documente externe",
-          href: "/dosar/documente/",
-          icon: FilePlus2,
-          count: navCounts?.fara_plata || undefined,
-          active: activeId === "externe",
-        },
-        {
-          id: "dosar",
-          label: "Dosar contabil",
-          href: "/dosar/",
-          icon: FolderOpen,
-          active: activeId === "dosar",
-        },
-        {
-          id: "contracte",
-          label: "Contracte",
-          href: "#",
-          icon: FileCheck,
-          soon: true,
-          active: false,
-        },
-        {
-          id: "arhiva",
-          label: "Arhivă",
-          href: "/dosar/arhiva/",
-          icon: Archive,
-          active: activeId === "arhiva",
-        },
-      ],
-    },
-    {
-      name: "Bani",
-      items: [
-        {
-          id: "extrase",
-          label: "Extrase bancare",
-          href: "/banca/",
-          icon: Landmark,
-          count: navCounts?.nepotrivite || undefined,
-          active: activeId === "extrase",
-        },
-        {
-          id: "persoane",
-          label: "Decontări persoane",
-          href: "/persoane/",
-          icon: Users,
-          active: activeId === "persoane",
-        },
-        {
-          id: "plati",
-          label: "Plăți și scadențe",
-          href: "#",
-          icon: Wallet,
-          soon: true,
-          active: false,
-        },
-      ],
-    },
-    {
-      name: "Sistem",
-      items: [
-        {
-          id: "anaf",
-          label: "Conectare ANAF",
-          href: "/anaf/",
-          icon: Link2,
-          live: true,
-          active: activeId === "anaf",
-        },
-        ...(auth.user?.isStaff
-          ? [
-              {
-                id: "setari",
-                label: "Administrare",
-                href: "/admin/",
-                icon: Settings,
-                external: true,
-                active: false,
-              },
-            ]
-          : []),
-      ],
-    },
-  ]
+  function toggleSection(id: string, open: boolean) {
+    setOpenSections((prev) => {
+      const next = { ...prev, [id]: open }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
 
   function switchFirma(newId: string) {
     router.post(`/firme/comuta/${newId}/`, { next: url })
@@ -337,77 +384,136 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </SidebarHeader>
 
         <SidebarContent>
-          {groups.map((g) => (
-            <SidebarGroup key={g.name}>
-              <SidebarGroupLabel>{g.name}</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {g.items.map((item) => {
-                    const Icon = item.icon
-                    if (item.soon) {
-                      return (
-                        <SidebarMenuItem key={item.id}>
-                          <SidebarMenuButton
-                            disabled
-                            tooltip={`${item.label} (în curând)`}
-                            className="opacity-60 cursor-not-allowed"
-                          >
-                            <Icon className="size-4" />
-                            <span>{item.label}</span>
-                          </SidebarMenuButton>
-                          <SidebarMenuBadge className="text-[10px] text-muted-foreground font-normal">
-                            în curând
-                          </SidebarMenuBadge>
-                        </SidebarMenuItem>
-                      )
-                    }
-                    if (item.external) {
-                      return (
-                        <SidebarMenuItem key={item.id}>
-                          <SidebarMenuButton asChild tooltip={item.label}>
-                            <a href={item.href}>
-                              <Icon className="size-4" />
-                              <span>{item.label}</span>
-                            </a>
-                          </SidebarMenuButton>
-                        </SidebarMenuItem>
-                      )
-                    }
-                    return (
-                      <SidebarMenuItem key={item.id}>
+          <SidebarGroup className="pb-0">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={activeSubId === "panou"}
+                  tooltip="Panou"
+                  className="data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-semibold"
+                >
+                  <Link
+                    href="/"
+                    aria-current={activeSubId === "panou" ? "page" : undefined}
+                  >
+                    <LayoutDashboard className="size-4" />
+                    <span>Panou</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+
+          <SidebarGroup>
+            <SidebarGroupLabel>Module</SidebarGroupLabel>
+            <SidebarMenu>
+              {sections.map((section) => {
+                const Icon = section.icon
+                const isOpen = !!openSections[section.id]
+                const isSectionActive = section.id === activeSectionId
+                const sectionCount = section.items.reduce(
+                  (sum, it) => sum + (it.count ?? 0),
+                  0
+                )
+
+                return (
+                  <Collapsible
+                    key={section.id}
+                    asChild
+                    open={isOpen}
+                    onOpenChange={(open) => toggleSection(section.id, open)}
+                    className="group/collapsible"
+                  >
+                    <SidebarMenuItem>
+                      <CollapsibleTrigger asChild>
                         <SidebarMenuButton
-                          asChild
-                          isActive={item.active}
-                          tooltip={item.label}
-                          className="data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-semibold"
+                          tooltip={section.label}
+                          className={
+                            isSectionActive
+                              ? "font-semibold text-foreground"
+                              : undefined
+                          }
                         >
-                          <Link
-                            href={item.href}
-                            aria-current={item.active ? "page" : undefined}
-                          >
-                            <Icon className="size-4" />
-                            <span>{item.label}</span>
-                          </Link>
+                          <Icon className="size-4" />
+                          <span>{section.label}</span>
+                          {!isOpen && sectionCount > 0 && (
+                            <span className="ml-auto mr-1 rounded-full bg-primary/15 px-1.5 py-0.2 text-[11px] font-medium text-primary">
+                              {sectionCount}
+                            </span>
+                          )}
+                          <ChevronRight
+                            className={`size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 ${
+                              !isOpen && sectionCount > 0 ? "" : "ml-auto"
+                            }`}
+                          />
                         </SidebarMenuButton>
-                        {item.count ? (
-                          <SidebarMenuBadge className="bg-primary text-primary-foreground rounded-full px-1.5 text-[11px]">
-                            {item.count}
-                          </SidebarMenuBadge>
-                        ) : item.live ? (
-                          <SidebarMenuBadge>
-                            <span
-                              className="size-2 rounded-full bg-emerald-500"
-                              title="Conexiune ANAF"
-                            />
-                          </SidebarMenuBadge>
-                        ) : null}
-                      </SidebarMenuItem>
-                    )
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <SidebarMenuSub>
+                          {section.items.map((item) => {
+                            const active = item.id === activeSubId
+                            if (item.soon) {
+                              return (
+                                <SidebarMenuSubItem key={item.id}>
+                                  <SidebarMenuSubButton
+                                    aria-disabled="true"
+                                    className="opacity-55 cursor-not-allowed pointer-events-none justify-between"
+                                  >
+                                    <span className="truncate">{item.label}</span>
+                                    <span className="text-[10px] text-muted-foreground shrink-0">
+                                      curând
+                                    </span>
+                                  </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                              )
+                            }
+                            if (item.external) {
+                              return (
+                                <SidebarMenuSubItem key={item.id}>
+                                  <SidebarMenuSubButton asChild>
+                                    <a href={item.href}>
+                                      <span>{item.label}</span>
+                                    </a>
+                                  </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                              )
+                            }
+                            return (
+                              <SidebarMenuSubItem key={item.id}>
+                                <SidebarMenuSubButton
+                                  asChild
+                                  isActive={active}
+                                  className="justify-between data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-medium"
+                                >
+                                  <Link
+                                    href={item.href}
+                                    aria-current={active ? "page" : undefined}
+                                  >
+                                    <span className="truncate">{item.label}</span>
+                                    {item.count ? (
+                                      <SidebarMenuBadge className="static bg-primary text-primary-foreground rounded-full px-1.5 h-4 min-w-4 text-[10px]">
+                                        {item.count}
+                                      </SidebarMenuBadge>
+                                    ) : item.live ? (
+                                      <span
+                                        className="size-2 rounded-full bg-emerald-500 shrink-0"
+                                        title="Conexiune ANAF"
+                                      />
+                                    ) : null}
+                                  </Link>
+                                </SidebarMenuSubButton>
+                              </SidebarMenuSubItem>
+                            )
+                          })}
+                        </SidebarMenuSub>
+                      </CollapsibleContent>
+                    </SidebarMenuItem>
+                  </Collapsible>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroup>
         </SidebarContent>
 
         <SidebarFooter>
@@ -487,7 +593,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="mr-1 h-4" />
             <span className="text-sm font-medium truncate">
-              {SECTION_TITLES[activeId] ?? "Contabilitate"}
+              {SUB_TITLES[activeSubId] ?? "Contabilitate"}
             </span>
             {firma?.mediu_anaf === "test" && (
               <Badge variant="secondary" className="text-[11px] font-normal hidden sm:inline-flex">
@@ -556,7 +662,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </CommandItem>
           </CommandGroup>
           <CommandSeparator />
-          <CommandGroup heading="Navigare">
+          <CommandGroup heading="Vânzări & Documente">
             <CommandItem onSelect={() => go("/")}>
               <LayoutDashboard className="size-4" />
               <span>Panou</span>
@@ -570,7 +676,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <span>Clienți</span>
             </CommandItem>
             <CommandItem onSelect={() => go("/anaf/documente/")}>
-              <Download className="size-4" />
+              <FileText className="size-4" />
               <span>Documente ANAF</span>
             </CommandItem>
             <CommandItem onSelect={() => go("/dosar/documente/")}>
@@ -581,13 +687,36 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <FolderOpen className="size-4" />
               <span>Dosar contabil</span>
             </CommandItem>
+            <CommandItem onSelect={() => go("/dosar/recurente/")}>
+              <Repeat className="size-4" />
+              <span>Documente recurente</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/dosar/arhiva/")}>
+              <Archive className="size-4" />
+              <span>Arhivă dosare</span>
+            </CommandItem>
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading="Trezorerie & Sistem">
             <CommandItem onSelect={() => go("/banca/")}>
               <Landmark className="size-4" />
-              <span>Extrase bancare</span>
+              <span>Conturi & Import extrase</span>
             </CommandItem>
             <CommandItem onSelect={() => go("/banca/tranzactii/")}>
-              <Landmark className="size-4" />
+              <Scale className="size-4" />
               <span>Tranzacții bancare</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/banca/extrase-pdf/")}>
+              <FileText className="size-4" />
+              <span>Extrase PDF</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/banca/importuri/")}>
+              <Archive className="size-4" />
+              <span>Istoric importuri</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/banca/reguli/")}>
+              <Settings className="size-4" />
+              <span>Reguli clasificare</span>
             </CommandItem>
             <CommandItem onSelect={() => go("/persoane/")}>
               <Users className="size-4" />
