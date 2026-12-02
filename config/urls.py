@@ -15,6 +15,7 @@ urlpatterns = [
     path('banca/', include('apps.banca.urls')),
     path('persoane/', include('apps.persoane.urls')),
     path('contracte/', include('apps.contracte.urls')),
+    path('contabilitate/', include('apps.contabilitate.urls')),
     # Callback identic cu redirect_uri înregistrat la ANAF.
     path('anaf/oauth/callback', efactura_views.callback, name='anaf_oauth_callback'),
     path('', include('apps.facturare.urls')),

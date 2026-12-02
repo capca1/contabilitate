@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'apps.banca',
     'apps.persoane',
     'apps.contracte',
+    'apps.contabilitate',
 ]
 
 MIDDLEWARE = [

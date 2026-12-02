@@ -83,6 +83,13 @@ class InterfataTests(TestCase):
             ('/banca/reguli/', 'Banca/Reguli'),
             ('/banca/extrase-pdf/', 'Banca/ExtrasePdf'),
             ('/persoane/', 'Persoane/Lista'),
+            ('/contabilitate/plan/', 'Contabilitate/PlanConturi'),
+            ('/contabilitate/solduri-initiale/', 'Contabilitate/SolduriInitiale'),
+            ('/contabilitate/note/', 'Contabilitate/NoteContabile'),
+            ('/contabilitate/note/noua/', 'Contabilitate/NotaForm'),
+            ('/contabilitate/fisa/5121/', 'Contabilitate/FisaCont'),
+            ('/contabilitate/inchidere/', 'Contabilitate/InchidereLuna'),
+            ('/contabilitate/balanta/', 'Contabilitate/Balanta'),
             ('/firme/alege/', 'Firme/Alege'),
         ]
         for url, expected_component in pagini:

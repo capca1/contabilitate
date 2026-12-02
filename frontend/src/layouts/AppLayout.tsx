@@ -113,6 +113,11 @@ function getActiveSubId(url: string): string {
   if (path.startsWith("/banca/reguli")) return "banca_reg"
   if (path.startsWith("/banca")) return "banca_acasa"
   if (path.startsWith("/persoane")) return "persoane"
+  if (path.startsWith("/contabilitate/plan")) return "plan_conturi"
+  if (path.startsWith("/contabilitate/solduri-initiale")) return "solduri_init"
+  if (path.startsWith("/contabilitate/note")) return "note_contabile"
+  if (path.startsWith("/contabilitate/inchidere")) return "inchidere_luna"
+  if (path.startsWith("/contabilitate/balanta") || path.startsWith("/contabilitate/fisa")) return "balanta"
   return ""
 }
 
@@ -134,6 +139,11 @@ const SUB_TITLES: Record<string, string> = {
   banca_reg: "Reguli clasificare",
   banca_acasa: "Conturi & Import extrase",
   persoane: "Decontări persoane",
+  plan_conturi: "Plan de conturi",
+  solduri_init: "Solduri inițiale",
+  note_contabile: "Note contabile",
+  inchidere_luna: "Închidere de lună",
+  balanta: "Balanță de verificare",
 }
 
 function loadOpenSections(): Record<string, boolean> {
@@ -231,11 +241,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         label: "Contabilitate",
         icon: BookOpen,
         items: [
-          { id: "plan_conturi", label: "Plan de conturi", href: "#", soon: true },
-          { id: "solduri_init", label: "Solduri inițiale", href: "#", soon: true },
-          { id: "note_contabile", label: "Note contabile", href: "#", soon: true },
-          { id: "inchidere_luna", label: "Închidere de lună", href: "#", soon: true },
-          { id: "balanta", label: "Balanță de verificare", href: "#", soon: true },
+          { id: "plan_conturi", label: "Plan de conturi", href: "/contabilitate/plan/" },
+          { id: "solduri_init", label: "Solduri inițiale", href: "/contabilitate/solduri-initiale/" },
+          { id: "note_contabile", label: "Note contabile", href: "/contabilitate/note/" },
+          { id: "inchidere_luna", label: "Închidere de lună", href: "/contabilitate/inchidere/" },
+          { id: "balanta", label: "Balanță de verificare", href: "/contabilitate/balanta/" },
         ],
       },
       {
@@ -740,6 +750,29 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <CommandItem onSelect={() => go("/anaf/")}>
               <Link2 className="size-4" />
               <span>Conectare ANAF</span>
+            </CommandItem>
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading="Contabilitate">
+            <CommandItem onSelect={() => go("/contabilitate/plan/")}>
+              <BookOpen className="size-4" />
+              <span>Plan de conturi</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/contabilitate/solduri-initiale/")}>
+              <Scale className="size-4" />
+              <span>Solduri inițiale</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/contabilitate/note/")}>
+              <FileText className="size-4" />
+              <span>Note contabile</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/contabilitate/inchidere/")}>
+              <Calculator className="size-4" />
+              <span>Închidere de lună</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/contabilitate/balanta/")}>
+              <Scale className="size-4" />
+              <span>Balanță de verificare</span>
             </CommandItem>
           </CommandGroup>
         </CommandList>
