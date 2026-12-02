@@ -251,12 +251,14 @@ def tranzactie(request, pk):
         for p in pool:
             p['sugerat'] = p['id'] in sugerate
 
-    from apps.persoane.models import CATEGORII as CAT_PERS, Persoana
+    from apps.persoane.models import CATEGORII_META as CAT_PERS_META, Persoana
     from apps.persoane.services import solduri as sv_pers
 
-    persoane = list(Persoana.objects.filter(firma=request.firma, activ=True))
+    persoane = list(
+        Persoana.objects.filter(firma=request.firma, activ=True).prefetch_related('roluri_definite')
+    )
     persoana_sug = sv_pers.persoana_pentru(t, persoane) if t.stare == 'nepotrivita' else None
-    cat_sug, motiv_cat = sv_pers.propune_categorie(t) if persoana_sug else ('', '')
+    cat_sug, motiv_cat = sv_pers.propune_categorie(t, persoana_sug) if persoana_sug else ('', '')
 
     return inertia_render(request, 'Banca/Tranzactie', {
         't': {
@@ -329,17 +331,26 @@ def tranzactie(request, pk):
             {
                 'persoana_id': m.persoana_id,
                 'persoana_nume': m.persoana.nume,
-                'categorie_display': m.get_categorie_display(),
+                'categorie_display': f'{m.get_categorie_display()} ({m.cont_contabil})',
                 'suma': str(m.suma),
             }
             for m in t.miscari_sold.select_related('persoana')
         ],
-        'persoane': [{'id': str(p.pk), 'nume': p.nume} for p in persoane],
+        'persoane': [
+            {
+                'id': str(p.pk),
+                'nume': p.nume,
+                'roluri': p.roluri_display(),
+                'categorii': [[c['cod'], f"{c['eticheta']} ({c['cont']})"] for c in p.categorii_permise()],
+                'cat_sug': sv_pers.propune_categorie(t, p)[0],
+            }
+            for p in persoane
+        ],
         'persoana_sug': str(persoana_sug.pk) if persoana_sug else '',
         'persoana_sug_nume': persoana_sug.nume if persoana_sug else '',
         'cat_sug': cat_sug,
         'motiv_cat': motiv_cat,
-        'categorii_pers': [[c[0], c[1]] for c in CAT_PERS],
+        'categorii_pers': [[c['cod'], f"{c['eticheta']} ({c['cont']})"] for c in CAT_PERS_META],
     })
 
 

@@ -8,7 +8,8 @@ from apps.banca.models import ContBancar, TranzactieBancara
 from apps.dosar.services import lipsuri
 from apps.firme.models import AccesFirma, Firma
 
-from .models import MiscareSold, Persoana
+from .models import MiscareSold, ObligatiePersoana, Persoana, RolPersoana
+from .services import obligatii as sv_ob
 from .services import solduri as sv
 
 ALIAS = 'Dan Andrei C'
@@ -177,3 +178,151 @@ class VederiTests(_Baza):
         self.assertEqual(self.client.post(f'/persoane/miscare/{m.pk}/sterge/').status_code, 404)
         t = self.tr('10', 'x')
         self.assertEqual(self.client.post(f'/persoane/tranzactie/{t.pk}/aloca/', {'persoana': pers.pk, 'categorie': 'alte'}).status_code, 404)
+
+
+class RoluriSiObligatiiTests(_Baza):
+    def setUp(self):
+        super().setUp()
+        self.u = get_user_model().objects.create_user('roluser', password='p')
+        AccesFirma.objects.create(user=self.u, firma=self.f)
+        self.client.login(username='roluser', password='p')
+
+        self.salariat = Persoana.objects.create(firma=self.f, nume='Ion Salariat', activ=True)
+        RolPersoana.objects.create(
+            persoana=self.salariat, rol='salariat', nr_contract='CIM-1',
+            functie='Programator', remuneratie_bruta=Decimal('5000.00'),
+        )
+        self.admin = Persoana.objects.create(firma=self.f, nume='Maria Administrator', activ=True)
+        RolPersoana.objects.create(
+            persoana=self.admin, rol='administrator', nr_contract='MAND-1',
+            functie='Administrator', remuneratie_bruta=Decimal('4000.00'),
+        )
+        self.asociat = Persoana.objects.create(firma=self.f, nume='Vasile Asociat', activ=True)
+        RolPersoana.objects.create(
+            persoana=self.asociat, rol='asociat', procent_participare=Decimal('100.00'),
+        )
+
+    def test_izolare_categorii_si_propuneri_pe_roluri(self):
+        # Salariatul nu poate primi dividende sau împrumut asociat
+        t_div = self.tr('-1000', 'Plata', referinta='Dividende', contra='Ion Salariat')
+        with self.assertRaises(ValueError):
+            sv.aloca_tranzactie(t_div, self.salariat, [('dividende', Decimal('1000'))])
+        with self.assertRaises(ValueError):
+            sv.aloca_tranzactie(t_div, self.salariat, [('imprumut_asociat', Decimal('1000'))])
+
+        # Administratorul fără CIM primește indemnizatie_mandat pentru plata de salariu/mandat
+        t_man = self.tr('-2400', 'Plata indemnizatie salariu administrator', contra='Maria Administrator')
+        cat, _ = sv.propune_categorie(t_man, self.admin)
+        self.assertEqual(cat, 'indemnizatie_mandat')
+        sv.aloca_tranzactie(t_man, self.admin, [('indemnizatie_mandat', Decimal('2400'))])
+        self.assertEqual(t_man.miscari_sold.get().nota_contabila_implicita(), '421.MANDAT = 5121')
+
+    def test_stat_salariu_cu_avans_retinut_si_note_contabile(self):
+        # Avans chenzina I: -1000 lei pe 425
+        t_av = self.tr('-1000', 'Avans salariu Ion Salariat', contra='Ion Salariat', zi=15)
+        sv.aloca_tranzactie(t_av, self.salariat, [('avans_salariu', Decimal('1000'))])
+
+        # Stat salariu 5000 brut, cu 1000 avans reținut:
+        # CAS=1250, CASS=500, impozit=(5000-1750)*10%=325, net=2925, rest plata=1925, CAM=113
+        ob = sv_ob.inregistreaza_obligatie(
+            firma=self.f,
+            persoana=self.salariat,
+            tip='stat_salariu',
+            data=dt.date(2026, 10, 31),
+            suma_bruta=Decimal('5000'),
+            luna_referinta='2026-10',
+            avans_retinut=Decimal('1000'),
+        )
+        self.assertEqual(ob.cas, Decimal('1250'))
+        self.assertEqual(ob.cass, Decimal('500'))
+        self.assertEqual(ob.impozit, Decimal('325'))
+        self.assertEqual(ob.cam, Decimal('113'))
+        self.assertEqual(ob.suma_neta, Decimal('1925.00'))
+
+        # Avansul 425 este stins (=0), iar pe 421 avem +1925.00
+        sold = {c['cod']: c['sold'] for c in sv.solduri(self.salariat)['categorii']}
+        self.assertEqual(sold['avans_salariu'], Decimal('0.00'))
+        self.assertEqual(sold['salariu'], Decimal('1925.00'))
+        self.assertTrue(any(l['debit'] == '641' and l['credit'] == '421' for l in ob.linii_contabile))
+        self.assertTrue(any(l['debit'] == '421' and l['credit'] == '425' for l in ob.linii_contabile))
+
+    def test_stat_mandat_dividende_dobanda_si_decont(self):
+        # Indemnizație mandat administrator (4000 brut)
+        ob_m = sv_ob.inregistreaza_obligatie(
+            firma=self.f, persoana=self.admin, tip='stat_mandat',
+            data=dt.date(2026, 10, 31), suma_bruta=Decimal('4000'),
+        )
+        self.assertEqual(ob_m.suma_neta, Decimal('2340.00'))
+
+        # Asociat nu poate primi stat_salariu
+        with self.assertRaises(ValueError):
+            sv_ob.inregistreaza_obligatie(
+                firma=self.f, persoana=self.asociat, tip='stat_salariu',
+                data=dt.date(2026, 10, 31), suma_bruta=Decimal('3000'),
+            )
+
+        # Dividende 10000 brut, 10% impozit -> 9000 net pe 457
+        ob_d = sv_ob.inregistreaza_obligatie(
+            firma=self.f, persoana=self.asociat, tip='dividende',
+            data=dt.date(2026, 10, 20), suma_bruta=Decimal('10000'), cota_impozit=Decimal('10'),
+        )
+        self.assertEqual((ob_d.impozit, ob_d.suma_neta), (Decimal('1000.00'), Decimal('9000.00')))
+
+        # Dobândă împrumut asociat 1000 brut -> 900 net pe 4558
+        ob_dob = sv_ob.inregistreaza_obligatie(
+            firma=self.f, persoana=self.asociat, tip='dobanda_imprumut',
+            data=dt.date(2026, 10, 25), suma_bruta=Decimal('1000'), cota_impozit=Decimal('10'),
+        )
+        self.assertEqual(ob_dob.suma_neta, Decimal('900.00'))
+
+        sr = sv.solduri_pe_roluri(self.asociat)
+        self.assertEqual(sr['datorie_firma'], Decimal('9900.00'))
+        self.assertEqual(sr['de_recuperat'], Decimal('0.00'))
+
+    def test_inertia_form_cu_roluri_si_obligatie_view(self):
+        import json
+
+        r = self.client.post(
+            '/persoane/noua/',
+            data=json.dumps({
+                'nume': 'Elena Multirol',
+                'cnp': '2900101123456',
+                'alias': 'Elena M',
+                'iban': '',
+                'activ': True,
+                'roluri_config': {
+                    'salariat': {'activ': True, 'nr_contract': 'CIM-99', 'functie': 'Contabil', 'remuneratie_bruta': '6000'},
+                    'administrator': {'activ': False},
+                    'asociat': {'activ': True, 'procent_participare': '50', 'capital_subscris': '100'},
+                },
+            }),
+            content_type='application/json',
+            HTTP_X_INERTIA='true',
+        )
+        self.assertEqual(r.status_code, 302)
+        elena = Persoana.objects.get(firma=self.f, nume='Elena Multirol')
+        self.assertEqual(elena.roluri_active(), ['salariat', 'asociat'])
+
+        # Adaugă obligație dividende din view
+        r_ob = self.client.post(
+            f'/persoane/{elena.pk}/obligatie/',
+            data=json.dumps({
+                'tip': 'dividende',
+                'data': '2026-10-15',
+                'luna_referinta': '2026-Q3',
+                'nr_document': 'AGA-3',
+                'descriere': 'Dividende trim 3',
+                'suma_bruta': '5000',
+                'cota_impozit': '10',
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(r_ob.status_code, 302)
+        ob = ObligatiePersoana.objects.get(persoana=elena, tip='dividende')
+        self.assertEqual(ob.suma_neta, Decimal('4500.00'))
+
+        # Ștergerea obligației șterge și mișcările generate
+        r_del = self.client.post(f'/persoane/obligatie/{ob.pk}/sterge/')
+        self.assertEqual(r_del.status_code, 302)
+        self.assertEqual(elena.miscari.count(), 0)
+

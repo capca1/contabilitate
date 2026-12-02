@@ -93,7 +93,13 @@ interface Props {
     categorie_display: string
     suma: string
   }[]
-  persoane: { id: string; nume: string }[]
+  persoane: {
+    id: string
+    nume: string
+    roluri?: string
+    categorii?: [string, string][]
+    cat_sug?: string
+  }[]
   persoana_sug: string
   persoana_sug_nume: string
   cat_sug: string
@@ -126,7 +132,24 @@ export default function Tranzactie(props: Props) {
   const [uploadState, setUploadState] = useState<"" | "prep" | "up">("")
   const [nota, setNota] = useState("")
   const [persId, setPersId] = useState(persoana_sug || persoane[0]?.id || "")
-  const [persCat, setPersCat] = useState(cat_sug || categorii_pers[0]?.[0] || "")
+  const selectedPersObj = persoane.find((p) => p.id === persId)
+  const categoriiPersCurente = selectedPersObj?.categorii || categorii_pers
+  const [persCat, setPersCat] = useState(
+    cat_sug || selectedPersObj?.cat_sug || categoriiPersCurente[0]?.[0] || ""
+  )
+
+  function handlePersChange(nextId: string) {
+    setPersId(nextId)
+    const obj = persoane.find((p) => p.id === nextId)
+    if (obj) {
+      const cats = obj.categorii || categorii_pers
+      if (obj.cat_sug) {
+        setPersCat(obj.cat_sug)
+      } else if (cats.length > 0 && !cats.some(([c]) => c === persCat)) {
+        setPersCat(cats[0][0])
+      }
+    }
+  }
 
   const allocCalc = useMemo(() => {
     let total = 0
@@ -640,14 +663,14 @@ export default function Tranzactie(props: Props) {
                       </AlertDescription>
                     </Alert>
                   )}
-                  <Select value={persId} onValueChange={setPersId}>
+                  <Select value={persId} onValueChange={handlePersChange}>
                     <SelectTrigger aria-label="Persoană">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       {persoane.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
-                          {p.nume}
+                          {p.nume}{p.roluri ? ` (${p.roluri})` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -657,7 +680,7 @@ export default function Tranzactie(props: Props) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {categorii_pers.map(([cod, eticheta]) => (
+                      {categoriiPersCurente.map(([cod, eticheta]) => (
                         <SelectItem key={cod} value={cod}>
                           {eticheta}
                         </SelectItem>
