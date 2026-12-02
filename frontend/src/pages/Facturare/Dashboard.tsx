@@ -29,6 +29,21 @@ interface Props {
     moneda: string
     stare_anaf: string
   }[]
+  contracte_expira: {
+    id: number
+    numar: string
+    partener: string
+    data_sfarsit: string | null
+    zile: number | null
+  }[]
+  contracte_facturare: {
+    id: number
+    numar: string
+    partener: string
+    urmatoarea_facturare: string | null
+    valoare: string | null
+    moneda: string
+  }[]
   prelucrare: number
   primite_nr: number
   primite_suma: string
@@ -59,6 +74,8 @@ export default function Dashboard(props: Props) {
     aziStr,
     lunaNume,
     de_trimis,
+    contracte_expira = [],
+    contracte_facturare = [],
     prelucrare,
     primite_nr,
     primite_suma,
@@ -112,6 +129,50 @@ export default function Dashboard(props: Props) {
               </AlertDescription>
               <Button variant="outline" size="sm" asChild>
                 <Link href={`/facturi/${f.id}/`}>Deschide</Link>
+              </Button>
+            </div>
+          </Alert>
+        ))}
+
+        {contracte_facturare.slice(0, 3).map((c) => (
+          <Alert
+            key={`cf-${c.id}`}
+            className="border-indigo-200 bg-indigo-50/70 text-indigo-950 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-200"
+          >
+            <Clock className="size-4 text-indigo-600 dark:text-indigo-400" />
+            <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
+              <AlertDescription className="text-current">
+                <strong>Contract de facturat:</strong> #{c.numar} · {c.partener}
+                {c.urmatoarea_facturare ? ` · scadent ${fmtDate(c.urmatoarea_facturare)}` : ""}
+                {c.valoare ? ` · ${fmtMoney(c.valoare, c.moneda)}` : ""}.
+              </AlertDescription>
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/contracte/${c.id}/`}>Emite factură</Link>
+              </Button>
+            </div>
+          </Alert>
+        ))}
+
+        {contracte_expira.slice(0, 3).map((c) => (
+          <Alert
+            key={`ce-${c.id}`}
+            className="border-amber-200 bg-amber-50/70 text-amber-950 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" />
+            <div className="flex flex-1 flex-wrap items-center justify-between gap-3">
+              <AlertDescription className="text-current">
+                <strong>
+                  {c.zile !== null && c.zile < 0
+                    ? "Contract expirat: "
+                    : c.zile === 0
+                      ? "Contract expiră astăzi: "
+                      : `Contract expiră în ${c.zile} zile: `}
+                </strong>
+                #{c.numar} · {c.partener}
+                {c.data_sfarsit ? ` (până la ${fmtDate(c.data_sfarsit)})` : ""}.
+              </AlertDescription>
+              <Button variant="outline" size="sm" asChild>
+                <Link href={`/contracte/${c.id}/`}>Vezi contract</Link>
               </Button>
             </div>
           </Alert>

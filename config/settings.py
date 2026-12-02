@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     'apps.dosar',
     'apps.banca',
     'apps.persoane',
+    'apps.contracte',
 ]
 
 MIDDLEWARE = [

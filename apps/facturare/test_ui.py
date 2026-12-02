@@ -68,6 +68,8 @@ class InterfataTests(TestCase):
             (f'/facturi/{self.f.pk}/', 'Facturare/FacturaDetaliu'),
             ('/clienti/', 'Facturare/Clienti'),
             ('/clienti/nou/', 'Facturare/ClientForm'),
+            ('/contracte/', 'Contracte/Lista'),
+            ('/contracte/nou/', 'Contracte/Form'),
             ('/anaf/', 'Efactura/Conectare'),
             ('/anaf/documente/', 'Efactura/Documente'),
             ('/anaf/documente/?dir=trimise', 'Efactura/Documente'),

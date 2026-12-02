@@ -29,6 +29,7 @@ export interface NavCounts {
   noi?: number
   fara_plata?: number
   nepotrivite?: number
+  contracte?: number
 }
 
 export interface FlashMessage {

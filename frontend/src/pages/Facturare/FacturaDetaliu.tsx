@@ -34,6 +34,7 @@ interface Props {
     client_denumire: string
     client_cif_tva: string
     factura_origine: { id: number; numar_complet: string } | null
+    contract?: { id: number; numar: string } | null
     erori_anaf: string
     id_incarcare: string
     id_descarcare: string
@@ -107,6 +108,17 @@ export default function FacturaDetaliu({ f, calc, linii }: Props) {
                       className="font-semibold text-primary hover:underline"
                     >
                       {f.factura_origine.numar_complet}
+                    </Link>
+                  </div>
+                )}
+                {f.contract && (
+                  <div>
+                    <div className="text-xs text-muted-foreground">Contract</div>
+                    <Link
+                      href={`/contracte/${f.contract.id}/`}
+                      className="font-semibold text-primary hover:underline"
+                    >
+                      #{f.contract.numar}
                     </Link>
                   </div>
                 )}

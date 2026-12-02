@@ -14,6 +14,7 @@ urlpatterns = [
     path('dosar/', include('apps.dosar.urls')),
     path('banca/', include('apps.banca.urls')),
     path('persoane/', include('apps.persoane.urls')),
+    path('contracte/', include('apps.contracte.urls')),
     # Callback identic cu redirect_uri înregistrat la ANAF.
     path('anaf/oauth/callback', efactura_views.callback, name='anaf_oauth_callback'),
     path('', include('apps.facturare.urls')),

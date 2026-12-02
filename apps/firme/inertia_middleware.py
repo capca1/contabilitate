@@ -8,6 +8,7 @@ def _nav_counts(firma):
     if firma is None:
         return {}
     from apps.banca.models import Potrivire, TranzactieBancara
+    from apps.contracte.services import alerte_contracte
     from apps.dosar.models import DocumentContabil
     from apps.efactura.models import DocumentSPV
     from apps.facturare.models import Factura
@@ -38,6 +39,7 @@ def _nav_counts(firma):
         'noi': noi,
         'fara_plata': fara_plata,
         'nepotrivite': nepotrivite,
+        'contracte': alerte_contracte(firma)['total'],
     }
 
 

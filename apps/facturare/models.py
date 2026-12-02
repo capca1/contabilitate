@@ -81,6 +81,9 @@ class Factura(models.Model):
     factura_origine = models.ForeignKey(
         'self', null=True, blank=True, on_delete=models.PROTECT, related_name='storno',
         help_text='Pentru nota de credit: factura corectată.')
+    contract = models.ForeignKey(
+        'contracte.Contract', null=True, blank=True, on_delete=models.SET_NULL, related_name='facturi',
+        help_text='Contractul în baza căruia a fost emisă factura.')
 
     # Totaluri (denormalizate la emitere)
     total_fara_tva = models.DecimalField(max_digits=14, decimal_places=2, default=0)

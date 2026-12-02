@@ -21,6 +21,7 @@ from .services import pdf, trimitere, ubl, verificare
 def dashboard(request):
     import datetime as dt
 
+    from apps.contracte.services import alerte_contracte
     from apps.efactura.models import AnafTokenFirma, DocumentSPV
 
     firma = request.firma
@@ -71,6 +72,7 @@ def dashboard(request):
             'zilePanaLaReautorizare': leg.token.zile_pana_la_reautorizare(),
             'avertizare': avert[1] if avert else None,
         }
+    alerte_c = alerte_contracte(firma, azi=azi)
     return inertia_render(request, 'Facturare/Dashboard', {
         'aziStr': date_format(azi, 'l, j F Y').capitalize(),
         'lunaNume': date_format(azi, 'F').lower(),
@@ -84,6 +86,27 @@ def dashboard(request):
                 'stare_anaf': f.stare_anaf,
             }
             for f in de_trimis
+        ],
+        'contracte_expira': [
+            {
+                'id': c.pk,
+                'numar': c.numar,
+                'partener': c.partener_afisat,
+                'data_sfarsit': c.data_sfarsit.isoformat() if c.data_sfarsit else None,
+                'zile': (c.data_sfarsit - azi).days if c.data_sfarsit else None,
+            }
+            for c in alerte_c['expira'][:5]
+        ],
+        'contracte_facturare': [
+            {
+                'id': c.pk,
+                'numar': c.numar,
+                'partener': c.partener_afisat,
+                'urmatoarea_facturare': c.urmatoarea_facturare.isoformat() if c.urmatoarea_facturare else None,
+                'valoare': str(c.valoare) if c.valoare is not None else None,
+                'moneda': c.moneda,
+            }
+            for c in alerte_c['de_facturat'][:5]
         ],
         'prelucrare': prelucrare,
         'primite_nr': prim.count(),
@@ -399,7 +422,7 @@ def factura_form(request, pk=None):
 @firma_necesara
 def factura_detaliu(request, pk):
     factura = get_object_or_404(
-        Factura.objects.select_related('client', 'serie', 'firma', 'factura_origine'), pk=pk, firma=request.firma
+        Factura.objects.select_related('client', 'serie', 'firma', 'factura_origine', 'contract'), pk=pk, firma=request.firma
     )
     calc = factura.calculeaza()
     return inertia_render(request, 'Facturare/FacturaDetaliu', {
@@ -419,6 +442,11 @@ def factura_detaliu(request, pk):
             'factura_origine': (
                 {'id': factura.factura_origine.pk, 'numar_complet': factura.factura_origine.numar_complet}
                 if factura.factura_origine
+                else None
+            ),
+            'contract': (
+                {'id': factura.contract.pk, 'numar': factura.contract.numar}
+                if factura.contract
                 else None
             ),
             'erori_anaf': factura.erori_anaf,

@@ -100,6 +100,7 @@ function getActiveSubId(url: string): string {
   if (path === "/facturi/noua/") return "factura_noua"
   if (path.startsWith("/facturi")) return "facturi"
   if (path.startsWith("/clienti")) return "clienti"
+  if (path.startsWith("/contracte")) return "contracte"
   if (path.startsWith("/anaf/documente")) return "anaf_doc"
   if (path.startsWith("/anaf")) return "anaf_conn"
   if (path.startsWith("/dosar/documente")) return "dosar_ext"
@@ -120,6 +121,7 @@ const SUB_TITLES: Record<string, string> = {
   facturi: "Facturi emise",
   factura_noua: "Factură nouă",
   clienti: "Clienți",
+  contracte: "Contracte",
   anaf_doc: "Documente ANAF",
   anaf_conn: "Conectare ANAF",
   dosar_ext: "Documente externe",
@@ -175,7 +177,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           },
           { id: "factura_noua", label: "Factură nouă", href: "/facturi/noua/" },
           { id: "clienti", label: "Clienți", href: "/clienti/" },
-          { id: "contracte", label: "Contracte", href: "#", soon: true },
+          {
+            id: "contracte",
+            label: "Contracte",
+            href: "/contracte/",
+            count: navCounts?.contracte || undefined,
+          },
         ],
       },
       {
@@ -651,6 +658,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <Plus className="size-4" />
               <span>Client nou (ANAF / VIES)</span>
             </CommandItem>
+            <CommandItem onSelect={() => go("/contracte/nou/")}>
+              <Plus className="size-4" />
+              <span>Contract nou</span>
+            </CommandItem>
             <CommandItem
               onSelect={() => {
                 toggleTheme()
@@ -674,6 +685,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <CommandItem onSelect={() => go("/clienti/")}>
               <Building2 className="size-4" />
               <span>Clienți</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/contracte/")}>
+              <FileText className="size-4" />
+              <span>Contracte</span>
             </CommandItem>
             <CommandItem onSelect={() => go("/anaf/documente/")}>
               <FileText className="size-4" />
