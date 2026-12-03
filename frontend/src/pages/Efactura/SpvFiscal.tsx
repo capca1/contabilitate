@@ -172,6 +172,11 @@ export default function SpvFiscal({
                 Cu stick-ul USB conectat, apasă <strong>Rulează Agentul (1 click)</strong> aici în browser (sau
                 pornește manual <strong>Sincronizeaza_O_Data.bat</strong> / <strong>Porneste_Agent_SPV.bat</strong>).
               </li>
+              <li>
+                Dacă aplicația este protejată prin <strong>Cloudflare Access</strong>, asigură-te că există o regulă
+                de tip <strong>Bypass</strong> pe calea <code>/anaf/spv/agent/*</code> (endpoint-ul folosește propriul
+                token Bearer).
+              </li>
             </ol>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <ConfirmButton

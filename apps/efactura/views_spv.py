@@ -139,9 +139,15 @@ function Invoke-ServerJson($method, $path, $bodyObj = $null) {{
     if ($bodyObj -ne $null) {{
         $json = $bodyObj | ConvertTo-Json -Depth 10
         $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
-        return Invoke-RestMethod -Uri $uri -Method $method -Headers $headers -Body $bytes -ContentType "application/json; charset=utf-8" -TimeoutSec 45
+        $resp = Invoke-WebRequest -Uri $uri -Method $method -Headers $headers -Body $bytes -ContentType "application/json; charset=utf-8" -UseBasicParsing -TimeoutSec 45
+    }} else {{
+        $resp = Invoke-WebRequest -Uri $uri -Method $method -Headers $headers -UseBasicParsing -TimeoutSec 45
     }}
-    return Invoke-RestMethod -Uri $uri -Method $method -Headers $headers -TimeoutSec 45
+    $raw = [string]$resp.Content
+    if ($raw.TrimStart().StartsWith("<")) {{
+        throw "Serverul ($uri) a returnat pagina HTML (probabil Cloudflare Access login) in loc de JSON. Adaugati regula Bypass pentru /anaf/spv/agent/* in Cloudflare Access."
+    }}
+    return ($raw | ConvertFrom-Json)
 }}
 
 function Upload-DocumentToServer($idMesaj, $filePath, $serialCert) {{
@@ -161,8 +167,8 @@ function Upload-DocumentToServer($idMesaj, $filePath, $serialCert) {{
     $resp = $client.PostAsync($uri, $multipart).Result
     $txt = $resp.Content.ReadAsStringAsync().Result
     $client.Dispose()
-    if (-not $resp.IsSuccessStatusCode) {{
-        throw "Upload esuat HTTP $([int]$resp.StatusCode): $txt"
+    if (-not $resp.IsSuccessStatusCode -or $txt.TrimStart().StartsWith("<")) {{
+        throw "Upload esuat HTTP $([int]$resp.StatusCode): $($txt.Substring(0, [Math]::Min(250, $txt.Length)))"
     }}
 }}
 

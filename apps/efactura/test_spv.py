@@ -56,6 +56,7 @@ class SpvFiscalAgentTests(TestCase):
             ps1 = zf.read('AgentSPV_ANAF.ps1').decode('utf-8-sig')
             self.assertIn(tok.token, ps1)
             self.assertIn('TriggerUrl', ps1)
+            self.assertIn('Cloudflare Access', ps1)
             self.assertIn('webserviced.anaf.ro/SPVWS2/rest', ps1)
 
     def test_flux_complet_agent_si_izolare(self):
