@@ -154,14 +154,14 @@ function Upload-DocumentToServer($idMesaj, $filePath, $serialCert) {{
     $uri = "$($ServerUrl.TrimEnd('/'))/anaf/spv/agent/incarca/"
     $client = New-Object System.Net.Http.HttpClient
     $client.Timeout = [TimeSpan]::FromSeconds(60)
-    $client.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.AuthenticationHeaderValue("Bearer", $AgentToken)
+    $null = $client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", "Bearer $AgentToken")
 
     $multipart = New-Object System.Net.Http.MultipartFormDataContent
     $multipart.Add((New-Object System.Net.Http.StringContent([string]$idMesaj)), "id_mesaj")
     $multipart.Add((New-Object System.Net.Http.StringContent([string]$serialCert)), "serial_certificat")
     $fileName = [System.IO.Path]::GetFileName($filePath)
     $fileBytes = [System.IO.File]::ReadAllBytes($filePath)
-    $byteContent = New-Object System.Net.Http.ByteArrayContent(,$fileBytes)
+    $byteContent = New-Object System.Net.Http.ByteArrayContent -ArgumentList @(,$fileBytes)
     $multipart.Add($byteContent, "fisier", $fileName)
 
     $resp = $client.PostAsync($uri, $multipart).Result
