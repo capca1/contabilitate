@@ -102,6 +102,7 @@ function getActiveSubId(url: string): string {
   if (path.startsWith("/clienti")) return "clienti"
   if (path.startsWith("/contracte")) return "contracte"
   if (path.startsWith("/anaf/documente")) return "anaf_doc"
+  if (path.startsWith("/anaf/spv")) return "spv_fiscal"
   if (path.startsWith("/anaf")) return "anaf_conn"
   if (path.startsWith("/dosar/documente")) return "dosar_ext"
   if (path.startsWith("/dosar/recurente")) return "dosar_rec"
@@ -128,6 +129,7 @@ const SUB_TITLES: Record<string, string> = {
   clienti: "Clienți",
   contracte: "Contracte",
   anaf_doc: "Documente ANAF",
+  spv_fiscal: "Mesaje & Fișe SPV",
   anaf_conn: "Conectare ANAF",
   dosar_ext: "Documente externe",
   dosar_rec: "Documente recurente",
@@ -206,6 +208,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             href: "/anaf/documente/",
             count: navCounts?.noi || undefined,
           },
+          { id: "spv_fiscal", label: "Mesaje & Fișe SPV", href: "/anaf/spv/" },
           {
             id: "dosar_ext",
             label: "Documente externe",
@@ -703,6 +706,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <CommandItem onSelect={() => go("/anaf/documente/")}>
               <FileText className="size-4" />
               <span>Documente ANAF</span>
+            </CommandItem>
+            <CommandItem onSelect={() => go("/anaf/spv/")}>
+              <FileText className="size-4" />
+              <span>Mesaje & Fișe SPV</span>
             </CommandItem>
             <CommandItem onSelect={() => go("/dosar/documente/")}>
               <FilePlus2 className="size-4" />

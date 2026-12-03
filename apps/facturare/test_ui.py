@@ -72,6 +72,7 @@ class InterfataTests(TestCase):
             ('/contracte/nou/', 'Contracte/Form'),
             ('/anaf/', 'Efactura/Conectare'),
             ('/anaf/documente/', 'Efactura/Documente'),
+            ('/anaf/spv/', 'Efactura/SpvFiscal'),
             ('/anaf/documente/?dir=trimise', 'Efactura/Documente'),
             (f'/anaf/documente/{self.doc.pk}/', 'Efactura/DocumentDetaliu'),
             ('/dosar/', 'Dosar/Dosar'),

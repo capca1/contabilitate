@@ -1,6 +1,15 @@
 from django.contrib import admin
 
-from .models import AnafCallLog, AnafOAuthApp, AnafToken, AnafTokenFirma, DocumentSPV
+from .models import (
+    AnafCallLog,
+    AnafOAuthApp,
+    AnafToken,
+    AnafTokenFirma,
+    CerereSPVFiscal,
+    DocumentSPV,
+    MesajSPVFiscal,
+    TokenAgentSPV,
+)
 
 
 @admin.register(AnafOAuthApp)
@@ -33,3 +42,22 @@ class DocumentSPVAdmin(admin.ModelAdmin):
     list_filter = ('firma', 'tip', 'stare')
     search_fields = ('numar_factura', 'furnizor_nume', 'furnizor_cif', 'id_anaf')
     readonly_fields = [f.name for f in DocumentSPV._meta.fields]
+
+
+@admin.register(TokenAgentSPV)
+class TokenAgentSPVAdmin(admin.ModelAdmin):
+    list_display = ('user', 'nume', 'activ', 'ultima_activitate', 'creat_la')
+    exclude = ('token',)
+
+
+@admin.register(CerereSPVFiscal)
+class CerereSPVFiscalAdmin(admin.ModelAdmin):
+    list_display = ('firma', 'tip', 'stare', 'id_solicitare', 'creat_la')
+    list_filter = ('firma', 'stare', 'tip')
+
+
+@admin.register(MesajSPVFiscal)
+class MesajSPVFiscalAdmin(admin.ModelAdmin):
+    list_display = ('firma', 'id_mesaj', 'tip', 'data_creare', 'nume_fisier')
+    list_filter = ('firma', 'tip')
+    search_fields = ('id_mesaj', 'id_solicitare', 'detalii', 'nume_fisier')

@@ -6,7 +6,9 @@ browser (OAuth 2.0 Authorization Code); ANAF întoarce access (90 zile) + refres
 din aplicație având drept SPV pentru certificatul respectiv.
 """
 from datetime import timedelta
+import secrets
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -248,3 +250,100 @@ class DocumentSPV(models.Model):
     @property
     def trimisa(self) -> bool:
         return 'TRIMISA' in (self.tip or '').upper()
+
+
+class TokenAgentSPV(models.Model):
+    """Token de autentificare pentru agentul local Windows care accesează SPVWS2 cu stick-ul USB."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='agenti_spv')
+    nume = models.CharField(max_length=100, default='PC Windows')
+    token = models.CharField(max_length=80, unique=True, db_index=True)
+    activ = models.BooleanField(default=True)
+    ultima_activitate = models.DateTimeField(null=True, blank=True)
+    creat_la = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-creat_la']
+        verbose_name = 'Token Agent SPV'
+        verbose_name_plural = 'Token-uri Agent SPV'
+
+    @classmethod
+    def genereaza_token(cls) -> str:
+        return secrets.token_urlsafe(32)
+
+    def __str__(self):
+        return f'{self.user} — {self.nume}'
+
+
+class CerereSPVFiscal(models.Model):
+    """Cerere pusă în coadă din aplicația web pentru agentul local (SPVWS2 mTLS)."""
+    TIPURI = [
+        ('sync_mesaje', 'Sincronizare mesaje și documente SPV (ultimele zile)'),
+        ('Situatie Sintetica', 'Fișa pe plătitor (Situație sintetică / ROL)'),
+        ('Obligatii de plata', 'Situația obligațiilor de plată'),
+        ('Nota obligatiilor de plata', 'Nota obligațiilor de plată'),
+        ('VECTOR FISCAL', 'Vector fiscal'),
+        ('Istoric bilant', 'Istoric bilanțuri depuse'),
+        ('DATE IDENTIFICARE', 'Date de identificare'),
+    ]
+    STARI = [
+        ('asteapta_agent', 'Așteaptă agentul local'),
+        ('trimisa', 'Trimisă la ANAF (așteaptă generarea PDF)'),
+        ('finalizata', 'Finalizată'),
+        ('eroare', 'Eroare'),
+    ]
+
+    firma = models.ForeignKey(Firma, on_delete=models.CASCADE, related_name='cereri_spv_fiscale')
+    tip = models.CharField(max_length=40, choices=TIPURI, default='sync_mesaje')
+    zile = models.PositiveSmallIntegerField(default=60)
+    stare = models.CharField(max_length=20, choices=STARI, default='asteapta_agent', db_index=True)
+    id_solicitare = models.CharField(max_length=64, blank=True, db_index=True)
+    mesaj = models.TextField(blank=True)
+    creat_de = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
+    )
+    creat_la = models.DateTimeField(auto_now_add=True)
+    actualizat_la = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-creat_la']
+        verbose_name = 'Cerere SPV fiscală'
+        verbose_name_plural = 'Cereri SPV fiscale'
+
+    def __str__(self):
+        return f'{self.firma.cif} · {self.get_tip_display()} ({self.stare})'
+
+
+class MesajSPVFiscal(models.Model):
+    """Mesaj / document descărcat din SPVWS2 (Fișe ROL, Recipise, Decizii, Certificate, Vector fiscal)."""
+    firma = models.ForeignKey(Firma, on_delete=models.CASCADE, related_name='mesaje_spv_fiscale')
+    id_mesaj = models.CharField(max_length=64, db_index=True)
+    id_solicitare = models.CharField(max_length=64, blank=True, db_index=True)
+    tip = models.CharField(max_length=80, blank=True, db_index=True)
+    cif = models.CharField(max_length=20, blank=True)
+    data_creare = models.DateTimeField(null=True, blank=True, db_index=True)
+    data_creare_text = models.CharField(max_length=40, blank=True)
+    detalii = models.TextField(blank=True)
+    fisier = models.FileField(upload_to='efactura/spv_fiscale/%Y/%m/', blank=True)
+    nume_fisier = models.CharField(max_length=255, blank=True)
+    serial_certificat = models.CharField(max_length=120, blank=True)
+    document_dosar = models.ForeignKey(
+        'dosar.DocumentContabil', null=True, blank=True, on_delete=models.SET_NULL, related_name='+'
+    )
+    creat_la = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-data_creare', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['firma', 'id_mesaj'], name='uniq_firma_mesaj_spv_fiscal')
+        ]
+        verbose_name = 'Mesaj / Document SPV'
+        verbose_name_plural = 'Mesaje & Documente SPV'
+
+    @property
+    def is_pdf(self) -> bool:
+        n = (self.nume_fisier or (self.fisier.name if self.fisier else '')).lower()
+        return n.endswith('.pdf')
+
+    def __str__(self):
+        return f'{self.tip or "Document SPV"} #{self.id_mesaj}'
+
