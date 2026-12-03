@@ -385,6 +385,49 @@ def solduri_model_xlsx(request):
     return resp
 
 
+_TIP_IMPLICIT_CLASA = {1: 'P', 2: 'A', 3: 'A', 4: 'B', 5: 'A', 6: 'A', 7: 'P'}
+
+
+def _creeaza_cont_import(firma, cod: str, den_row: str = '', tip_row: str = ''):
+    """Creează automat în planul firmei un cont/analitic valid necunoscut la importul soldurilor."""
+    if len(cod) < 3 or not cod[0].isdigit() or not (1 <= int(cod[0]) <= 7):
+        return None
+    if not all(ch.isalnum() or ch in '.-_/' for ch in cod):
+        return None
+
+    baza = None
+    if '.' in cod:
+        baza = ContContabil.rezolva_cod(firma, cod.split('.', 1)[0])
+    if not baza:
+        for idx in range(len(cod) - 1, 2, -1):
+            baza = ContContabil.rezolva_cod(firma, cod[:idx])
+            if baza:
+                break
+
+    if den_row:
+        den = den_row
+    elif baza and '.' in cod:
+        den = f'{baza.denumire} ({cod.split(".", 1)[1]})'
+    elif baza:
+        den = f'{baza.denumire} ({cod})'
+    else:
+        den = f'Cont {cod}'
+
+    tip = tip_row if tip_row in ('A', 'P', 'B') else (
+        baza.tip if baza else _TIP_IMPLICIT_CLASA[int(cod[0])]
+    )
+    return ContContabil.objects.create(
+        firma=firma,
+        cod=cod,
+        denumire=den[:255],
+        clasa=int(cod[0]),
+        tip=tip,
+        parinte=baza,
+        este_sistem=False,
+        activ=True,
+    )
+
+
 def _extrage_randuri_tabel(rows_iter, firma):
     """Parsează rânduri din Excel (.xlsx) sau CSV (format model 6 col sau simplificat 3-4 col)."""
     rows = list(rows_iter)
@@ -393,15 +436,17 @@ def _extrage_randuri_tabel(rows_iter, firma):
 
     # Detectare antet
     first = [str(x or '').strip().lower() for x in rows[0]]
-    col_cod, col_den, col_deb, col_cred, col_obs = 0, None, 1, 2, 3
+    col_cod, col_den, col_tip, col_deb, col_cred, col_obs = 0, None, None, 1, 2, 3
     start_idx = 0
     if any('cont' in c or 'simbol' in c for c in first) or any('debit' in c for c in first):
         start_idx = 1
         for i, h in enumerate(first):
-            if 'cont' in h or 'simbol' in h:
-                col_cod = i
-            elif 'denumire' in h or 'nume' in h:
+            if 'denumire' in h or 'nume' in h:
                 col_den = i
+            elif 'cont' in h or 'simbol' in h:
+                col_cod = i
+            elif h == 'tip' or h.startswith('tip ') or h.endswith(' tip'):
+                col_tip = i
             elif 'debit' in h:
                 col_deb = i
             elif 'credit' in h:
@@ -409,14 +454,18 @@ def _extrage_randuri_tabel(rows_iter, firma):
             elif 'obs' in h:
                 col_obs = i
     elif len(first) >= 5 and len(first[2]) <= 3:
-        col_cod, col_den, col_deb, col_cred, col_obs = 0, 1, 3, 4, 5
+        col_cod, col_den, col_tip, col_deb, col_cred, col_obs = 0, 1, 2, 3, 4, 5
 
     randuri = []
     nepotrivite = []
     for row in rows[start_idx:]:
         if len(row) <= max(col_cod, col_deb, col_cred):
             continue
-        cod = str(row[col_cod] or '').strip().upper()
+        raw_cod = row[col_cod]
+        if isinstance(raw_cod, float) and raw_cod.is_integer():
+            cod = str(int(raw_cod))
+        else:
+            cod = str(raw_cod or '').strip().upper()
         if not cod or not cod[0].isdigit() or not (1 <= int(cod[0]) <= 7):
             continue
 
@@ -426,24 +475,18 @@ def _extrage_randuri_tabel(rows_iter, firma):
             continue
 
         cont = ContContabil.rezolva_cod(firma, cod)
-        if not cont and '.' in cod:
-            baza = ContContabil.rezolva_cod(firma, cod.split('.', 1)[0])
-            if baza:
-                den = (
-                    str(row[col_den] or '').strip()
-                    if col_den is not None and col_den < len(row)
-                    else ''
-                ) or f'{baza.denumire} ({cod.split(".", 1)[1]})'
-                cont = ContContabil.objects.create(
-                    firma=firma,
-                    cod=cod,
-                    denumire=den[:255],
-                    clasa=baza.clasa,
-                    tip=baza.tip,
-                    parinte=baza,
-                    este_sistem=False,
-                    activ=True,
-                )
+        if not cont:
+            den_row = (
+                str(row[col_den] or '').strip()
+                if col_den is not None and col_den < len(row)
+                else ''
+            )
+            tip_row = (
+                str(row[col_tip] or '').strip().upper()
+                if col_tip is not None and col_tip < len(row)
+                else ''
+            )
+            cont = _creeaza_cont_import(firma, cod, den_row, tip_row)
         if not cont:
             nepotrivite.append(cod)
             continue

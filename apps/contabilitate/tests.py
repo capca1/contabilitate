@@ -217,6 +217,8 @@ class ContabilitateCoreTests(TestCase):
         ws = wb['Solduri Initiale']
         ws.append(['5121.BT', 'Banca Transilvania', 'A', 2500.0, 0.0, 'Preluat din PDF'])
         ws.append(['4551', 'Asociati conturi curente', 'P', 0.0, 2500.0, 'Preluat din PDF'])
+        ws.append(['4511', 'Decontari intre entitatile afiliate', 'B', 10000.0, 0.0, 'Cont OMFP 4511'])
+        ws.append(['451101', 'Decontari afiliat Alpha SRL', 'A', 0.0, 10000.0, 'Analitic fara punct'])
         out_buf = io.BytesIO()
         wb.save(out_buf)
         xlsx_file = SimpleUploadedFile(
@@ -230,7 +232,12 @@ class ContabilitateCoreTests(TestCase):
         )
         self.assertEqual(r_imp.status_code, 302)
         self.assertIsNotNone(ContContabil.rezolva_cod(self.firma1, '5121.BT'))
-        self.assertEqual(SoldInitial.objects.filter(firma=self.firma1, data=dt.date(2026, 1, 1)).count(), 4)
+        self.assertIsNotNone(ContContabil.rezolva_cod(self.firma1, '4511'))
+        analitic = ContContabil.rezolva_cod(self.firma1, '451101')
+        self.assertIsNotNone(analitic)
+        self.assertEqual(analitic.parinte.cod, '4511')
+        self.assertEqual(analitic.denumire, 'Decontari afiliat Alpha SRL')
+        self.assertEqual(SoldInitial.objects.filter(firma=self.firma1, data=dt.date(2026, 1, 1)).count(), 6)
 
         for url, comp in (
             ('/contabilitate/plan/', 'Contabilitate/PlanConturi'),
