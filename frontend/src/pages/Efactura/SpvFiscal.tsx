@@ -5,6 +5,7 @@ import {
   FileText,
   FolderPlus,
   KeyRound,
+  Play,
   RefreshCw,
   Search,
   Send,
@@ -122,6 +123,12 @@ export default function SpvFiscal({
                 Descarcă Agent Windows (.zip)
               </a>
             </Button>
+            <Button variant="outline" asChild>
+              <a href="contaspv://sync">
+                <Play className="size-4" />
+                Rulează Agentul (1 click)
+              </a>
+            </Button>
             <Button onClick={() => solicita("sync_mesaje")}>
               <RefreshCw className="size-4" />
               Sincronizează SPV (60 zile)
@@ -154,16 +161,16 @@ export default function SpvFiscal({
             </p>
             <ol className="list-decimal pl-5 space-y-1 text-xs text-muted-foreground">
               <li>
-                Apasă <strong>Descarcă Agent Windows (.zip)</strong> și dezarhivează într-un folder (ex.{" "}
+                Apasă <strong>Descarcă Agent Windows (.zip)</strong> și dezarhivează într-un folder fix (ex.{" "}
                 <code>C:\AgentSPV</code>) — scriptul conține deja adresa serverului și token-ul tău securizat.
               </li>
               <li>
-                Introdu stick-ul USB în PC și pornește <strong>Porneste_Agent_SPV.bat</strong> (PowerShell nativ
-                Windows, fără instalări suplimentare).
+                Rulează o singură dată <strong>Instaleaza_Protocol_Browser.bat</strong> (fără drepturi de admin)
+                pentru a activa lansarea cu 1 click din browser (<code>contaspv://</code>).
               </li>
               <li>
-                Agentul preia automat toate mesajele și PDF-urile din SPV și execută orice cerere nouă apăsată
-                aici în aplicație.
+                Cu stick-ul USB conectat, apasă <strong>Rulează Agentul (1 click)</strong> aici în browser (sau
+                pornește manual <strong>Sincronizeaza_O_Data.bat</strong> / <strong>Porneste_Agent_SPV.bat</strong>).
               </li>
             </ol>
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -225,8 +232,16 @@ export default function SpvFiscal({
       {/* Coadă cereri */}
       {cereri.length > 0 && (
         <Card className="overflow-hidden">
-          <CardHeader className="border-b py-3.5">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 border-b py-3.5">
             <CardTitle className="text-sm font-semibold">Solicitări recente SPV</CardTitle>
+            {cereri.some((c) => c.stare === "asteapta_agent") && (
+              <Button size="sm" asChild>
+                <a href="contaspv://sync">
+                  <Play className="size-3.5" />
+                  Execută coada acum (Agent)
+                </a>
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="p-0">
             <Table>

@@ -50,8 +50,12 @@ class SpvFiscalAgentTests(TestCase):
             names = set(zf.namelist())
             self.assertIn('AgentSPV_ANAF.ps1', names)
             self.assertIn('Porneste_Agent_SPV.bat', names)
+            self.assertIn('Instaleaza_Protocol_Browser.bat', names)
+            bat_proto = zf.read('Instaleaza_Protocol_Browser.bat').decode('utf-8')
+            self.assertIn('contaspv', bat_proto)
             ps1 = zf.read('AgentSPV_ANAF.ps1').decode('utf-8-sig')
             self.assertIn(tok.token, ps1)
+            self.assertIn('TriggerUrl', ps1)
             self.assertIn('webserviced.anaf.ro/SPVWS2/rest', ps1)
 
     def test_flux_complet_agent_si_izolare(self):
