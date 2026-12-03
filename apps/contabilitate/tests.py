@@ -207,6 +207,31 @@ class ContabilitateCoreTests(TestCase):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(SoldInitial.objects.filter(firma=self.firma1, data=dt.date(2026, 1, 1)).count(), 2)
 
+        # Descărcare model Excel + re-import .xlsx (inclusiv analitic nou)
+        import io
+        import openpyxl
+
+        r_xlsx = self.client.get('/contabilitate/solduri-initiale/model.xlsx?data=2026-01-01')
+        self.assertEqual(r_xlsx.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(r_xlsx.content))
+        ws = wb['Solduri Initiale']
+        ws.append(['5121.BT', 'Banca Transilvania', 'A', 2500.0, 0.0, 'Preluat din PDF'])
+        ws.append(['4551', 'Asociati conturi curente', 'P', 0.0, 2500.0, 'Preluat din PDF'])
+        out_buf = io.BytesIO()
+        wb.save(out_buf)
+        xlsx_file = SimpleUploadedFile(
+            'model_completat.xlsx',
+            out_buf.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        r_imp = self.client.post(
+            '/contabilitate/solduri-initiale/import-csv/',
+            {'data': '2026-01-01', 'fisier': xlsx_file},
+        )
+        self.assertEqual(r_imp.status_code, 302)
+        self.assertIsNotNone(ContContabil.rezolva_cod(self.firma1, '5121.BT'))
+        self.assertEqual(SoldInitial.objects.filter(firma=self.firma1, data=dt.date(2026, 1, 1)).count(), 4)
+
         for url, comp in (
             ('/contabilitate/plan/', 'Contabilitate/PlanConturi'),
             ('/contabilitate/solduri-initiale/', 'Contabilitate/SolduriInitiale'),

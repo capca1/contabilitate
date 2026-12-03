@@ -273,6 +273,192 @@ def solduri_initiale(request):
 
 
 @firma_necesara
+def solduri_model_xlsx(request):
+    """Generează model Excel (.xlsx) precompletat cu planul de conturi și soldurile curente la data selectată."""
+    import openpyxl
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    asigura_plan_general()
+    azi = dt.date.today()
+    data_str = request.GET.get('data') or ''
+    try:
+        data_ref = dt.date.fromisoformat(data_str)
+    except ValueError:
+        data_ref = dt.date(azi.year, 1, 1)
+
+    existente = {
+        s.cont_id: s
+        for s in SoldInitial.objects.filter(firma=request.firma, data=data_ref)
+    }
+    conturi = list(ContContabil.pentru_firma(request.firma))
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Solduri Initiale'
+    ws.freeze_panes = 'A2'
+
+    headers = [
+        'Cont',
+        'Denumire',
+        'Tip',
+        'Sold Initial Debitor',
+        'Sold Initial Creditor',
+        'Observatii',
+    ]
+    ws.append(headers)
+    head_fill = PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid')
+    head_font = Font(bold=True, color='FFFFFF')
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = head_fill
+        cell.font = head_font
+        cell.alignment = Alignment(horizontal='center' if col_idx in (1, 3, 4, 5) else 'left')
+
+    for c in conturi:
+        s = existente.get(c.pk)
+        ws.append([
+            c.cod,
+            c.denumire,
+            c.tip,
+            float(s.debit) if s else 0.0,
+            float(s.credit) if s else 0.0,
+            s.observatii if s else '',
+        ])
+        row_idx = ws.max_row
+        ws.cell(row=row_idx, column=4).number_format = '#,##0.00'
+        ws.cell(row=row_idx, column=5).number_format = '#,##0.00'
+
+    last_data_row = ws.max_row
+    total_row = last_data_row + 1
+    ws.append([
+        'TOTAL',
+        f'Verificare echilibru ({request.firma.cif_tva} · {data_ref.isoformat()})',
+        '',
+        f'=SUM(D2:D{last_data_row})',
+        f'=SUM(E2:E{last_data_row})',
+        f'=D{total_row}-E{total_row}',
+    ])
+    tot_fill = PatternFill(start_color='F1F5F9', end_color='F1F5F9', fill_type='solid')
+    tot_font = Font(bold=True)
+    for col_idx in range(1, 7):
+        cell = ws.cell(row=total_row, column=col_idx)
+        cell.fill = tot_fill
+        cell.font = tot_font
+    ws.cell(row=total_row, column=4).number_format = '#,##0.00'
+    ws.cell(row=total_row, column=5).number_format = '#,##0.00'
+    ws.cell(row=total_row, column=6).number_format = '#,##0.00'
+
+    widths = {1: 14, 2: 52, 3: 8, 4: 22, 5: 22, 6: 26}
+    for col_idx, w in widths.items():
+        col_letter = openpyxl.utils.get_column_letter(col_idx)
+        ws.column_dimensions[col_letter].width = w
+
+    ws_inst = wb.create_sheet('Instructiuni')
+    ws_inst.column_dimensions['A'].width = 95
+    instructiuni = [
+        f'Model preluare solduri initiale — {request.firma.denumire} ({request.firma.cif_tva})',
+        f'Data de referinta: {data_ref.isoformat()}',
+        '',
+        'Cum se utilizeaza:',
+        '1. Preluati din balanta PDF valorile finale de la sfarsitul perioadei anterioare si completati-le pe foaia "Solduri Initiale":',
+        '   - Coloana D: Sold Initial Debitor',
+        '   - Coloana E: Sold Initial Creditor',
+        '2. Conturile fara sold pot ramane cu 0.00 (vor fi ignorate automat la import).',
+        '3. Daca aveti analitice (ex. 5121.BT sau 4551.POPESCU), adaugati un rand cu simbolul <PARINTE>.<SUFIX> si denumirea dorita.',
+        '4. Verificati pe randul TOTAL (ultima linie) ca diferenta D - C din coloana F este 0.00.',
+        '5. Salvati fisierul (.xlsx) si incarcati-l direct in aplicatie folosind butonul "Import Excel / CSV".',
+        '   (Alternativ, puteti exporta foaia ca CSV cu separator ";" sau "," si sa o importati.)',
+    ]
+    for idx, text in enumerate(instructiuni, start=1):
+        cell = ws_inst.cell(row=idx, column=1, value=text)
+        if idx in (1, 4):
+            cell.font = Font(bold=True)
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    resp = HttpResponse(
+        buf.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    resp['Content-Disposition'] = f'attachment; filename="model_solduri_initiale_{request.firma.cif}_{data_ref.isoformat()}.xlsx"'
+    return resp
+
+
+def _extrage_randuri_tabel(rows_iter, firma):
+    """Parsează rânduri din Excel (.xlsx) sau CSV (format model 6 col sau simplificat 3-4 col)."""
+    rows = list(rows_iter)
+    if not rows:
+        return [], []
+
+    # Detectare antet
+    first = [str(x or '').strip().lower() for x in rows[0]]
+    col_cod, col_den, col_deb, col_cred, col_obs = 0, None, 1, 2, 3
+    start_idx = 0
+    if any('cont' in c or 'simbol' in c for c in first) or any('debit' in c for c in first):
+        start_idx = 1
+        for i, h in enumerate(first):
+            if 'cont' in h or 'simbol' in h:
+                col_cod = i
+            elif 'denumire' in h or 'nume' in h:
+                col_den = i
+            elif 'debit' in h:
+                col_deb = i
+            elif 'credit' in h:
+                col_cred = i
+            elif 'obs' in h:
+                col_obs = i
+    elif len(first) >= 5 and len(first[2]) <= 3:
+        col_cod, col_den, col_deb, col_cred, col_obs = 0, 1, 3, 4, 5
+
+    randuri = []
+    nepotrivite = []
+    for row in rows[start_idx:]:
+        if len(row) <= max(col_cod, col_deb, col_cred):
+            continue
+        cod = str(row[col_cod] or '').strip().upper()
+        if not cod or not cod[0].isdigit() or not (1 <= int(cod[0]) <= 7):
+            continue
+
+        d = _dec(row[col_deb])
+        c = _dec(row[col_cred])
+        if d == 0 and c == 0:
+            continue
+
+        cont = ContContabil.rezolva_cod(firma, cod)
+        if not cont and '.' in cod:
+            baza = ContContabil.rezolva_cod(firma, cod.split('.', 1)[0])
+            if baza:
+                den = (
+                    str(row[col_den] or '').strip()
+                    if col_den is not None and col_den < len(row)
+                    else ''
+                ) or f'{baza.denumire} ({cod.split(".", 1)[1]})'
+                cont = ContContabil.objects.create(
+                    firma=firma,
+                    cod=cod,
+                    denumire=den[:255],
+                    clasa=baza.clasa,
+                    tip=baza.tip,
+                    parinte=baza,
+                    este_sistem=False,
+                    activ=True,
+                )
+        if not cont:
+            nepotrivite.append(cod)
+            continue
+
+        obs = str(row[col_obs] or '').strip() if col_obs is not None and col_obs < len(row) else ''
+        randuri.append({
+            'cont': cont,
+            'debit': d,
+            'credit': c,
+            'observatii': obs,
+        })
+    return randuri, nepotrivite
+
+
+@firma_necesara
 @require_POST
 def solduri_import_csv(request):
     asigura_plan_general()
@@ -284,32 +470,30 @@ def solduri_import_csv(request):
 
     fisier = request.FILES.get('fisier')
     if not fisier:
-        messages.error(request, 'Selectează un fișier CSV.')
+        messages.error(request, 'Selectează un fișier Excel (.xlsx) sau CSV.')
         return redirect(f'/contabilitate/solduri-initiale/?data={data_ref.isoformat()}')
 
-    raw = fisier.read().decode('utf-8-sig', errors='replace')
-    delim = ';' if ';' in raw.splitlines()[0] else ','
-    reader = csv.reader(io.StringIO(raw), delimiter=delim)
-    randuri = []
-    nepotrivite = []
-    for row in reader:
-        if len(row) < 3:
-            continue
-        cod = row[0].strip().upper()
-        if not cod or not cod[0].isdigit():
-            continue
-        cont = ContContabil.rezolva_cod(request.firma, cod)
-        if not cont:
-            nepotrivite.append(cod)
-            continue
-        randuri.append({
-            'cont': cont,
-            'debit': _dec(row[1]),
-            'credit': _dec(row[2]),
-            'observatii': row[3].strip() if len(row) > 3 else '',
-        })
+    fname = (fisier.name or '').lower()
+    if fname.endswith(('.xlsx', '.xlsm')):
+        import openpyxl
+
+        try:
+            wb = openpyxl.load_workbook(io.BytesIO(fisier.read()), data_only=True, read_only=True)
+            ws = wb.active
+            rows_iter = ws.iter_rows(values_only=True)
+            randuri, nepotrivite = _extrage_randuri_tabel(rows_iter, request.firma)
+        except Exception as exc:
+            messages.error(request, f'Nu am putut citi fișierul Excel: {exc}')
+            return redirect(f'/contabilitate/solduri-initiale/?data={data_ref.isoformat()}')
+    else:
+        raw = fisier.read().decode('utf-8-sig', errors='replace')
+        lines = raw.splitlines()
+        delim = ';' if lines and ';' in lines[0] else ','
+        rows_iter = csv.reader(io.StringIO(raw), delimiter=delim)
+        randuri, nepotrivite = _extrage_randuri_tabel(rows_iter, request.firma)
+
     if not randuri:
-        messages.error(request, 'Nu am găsit rânduri valide (format: cont;debit;credit).')
+        messages.error(request, 'Nu am găsit conturi cu solduri nenule în fișier (coloane: Cont, Debit, Credit).')
     else:
         rez = sv_bal.salveaza_solduri_initiale(request.firma, data_ref, randuri, inlocuieste_tot=False)
         msg = f'Importate {len(randuri)} conturi (D={rez["total_debit"]:.2f}, C={rez["total_credit"]:.2f}).'

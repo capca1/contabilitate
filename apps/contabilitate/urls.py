@@ -9,6 +9,7 @@ urlpatterns = [
     path('plan/<int:pk>/sterge/', views.analitic_sterge, name='analitic_sterge'),
 
     path('solduri-initiale/', views.solduri_initiale, name='solduri_initiale'),
+    path('solduri-initiale/model.xlsx', views.solduri_model_xlsx, name='solduri_model_xlsx'),
     path('solduri-initiale/import-csv/', views.solduri_import_csv, name='solduri_import_csv'),
 
     path('note/', views.note_lista, name='note'),

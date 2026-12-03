@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { Head, router } from "@inertiajs/react"
-import { Plus, Save, Trash2, Upload } from "lucide-react"
+import { Download, Plus, Save, Trash2, Upload } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -138,25 +138,32 @@ export default function SolduriInitiale({
         subtitle="Introdu soldurile de deschidere ale conturilor la începutul anului sau la preluarea evidenței în aplicație."
         actions={
           <>
+            <Button variant="outline" asChild>
+              <a href={`/contabilitate/solduri-initiale/model.xlsx?data=${data}`}>
+                <Download className="size-4" />
+                Model Excel (.xlsx)
+              </a>
+            </Button>
             <Dialog open={csvOpen} onOpenChange={setCsvOpen}>
               <DialogTrigger asChild>
                 <Button variant="outline">
                   <Upload className="size-4" />
-                  Import CSV
+                  Import Excel / CSV
                 </Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Import solduri inițiale din CSV</DialogTitle>
+                  <DialogTitle>Import solduri inițiale din Excel (.xlsx) sau CSV</DialogTitle>
                 </DialogHeader>
                 <form onSubmit={submitCsv} className="space-y-4">
                   <p className="text-xs text-muted-foreground">
-                    Format acceptat pe fiecare linie: <code>cont;debit;credit;observatii</code> (ex.{" "}
-                    <code>5121;15000.00;0</code>).
+                    Poți încărca direct <strong>Modelul Excel (.xlsx)</strong> completat (inclusiv
+                    analitice noi de forma <code>5121.BT</code>) sau un fișier CSV cu coloanele{" "}
+                    <code>cont;debit;credit;observatii</code>. Conturile cu 0.00 sunt sărite automat.
                   </p>
                   <Input
                     type="file"
-                    accept=".csv,.txt"
+                    accept=".xlsx,.xlsm,.csv,.txt"
                     onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)}
                     required
                   />
